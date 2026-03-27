@@ -1,7 +1,22 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+  CartesianGrid,
+} from 'recharts';
 
+type TabKey = 'tabla' | 'insights';
 type SortKey =
   | 'account'
   | 'title'
@@ -42,14 +57,12 @@ function formatNumber(n: number) {
 
 function formatDate(dateString?: string) {
   if (!dateString) return '-';
-
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return dateString;
 
   const dd = String(date.getDate()).padStart(2, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const yyyy = date.getFullYear();
-
   const hh = String(date.getHours()).padStart(2, '0');
   const mi = String(date.getMinutes()).padStart(2, '0');
   const ss = String(date.getSeconds()).padStart(2, '0');
@@ -59,24 +72,18 @@ function formatDate(dateString?: string) {
 
 function formatDuration(seconds?: number) {
   if (!seconds || seconds < 0) return '-';
-
   const total = Math.floor(seconds);
   const mm = String(Math.floor(total / 60)).padStart(2, '0');
   const ss = String(total % 60).padStart(2, '0');
-
   return `${mm}:${ss}`;
 }
 
 function getDaysSince(dateString?: string) {
   if (!dateString) return 1;
-
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return 1;
-
   const diffMs = Date.now() - date.getTime();
-  const days = diffMs / (1000 * 60 * 60 * 24);
-
-  return Math.max(days, 1);
+  return Math.max(diffMs / (1000 * 60 * 60 * 24), 1);
 }
 
 function pickNumber(item: any, keys: string[]) {
@@ -123,7 +130,6 @@ function normalizeScore(value: number, values: number[]) {
 function detectAutoTags(title: string, hashtags: string[]) {
   const text = `${title} ${hashtags.join(' ')}`.toLowerCase();
   const tags: string[] = [];
-
   const hasAny = (words: string[]) => words.some((w) => text.includes(w));
 
   if (hasAny(['promo', 'promoción', 'promocion', 'off', 'descuento', 'cuotas', 'envío gratis', 'envio gratis'])) {
@@ -135,7 +141,7 @@ function detectAutoTags(title: string, hashtags: string[]) {
   if (hasAny(['unboxing', 'abrimos', 'apertura'])) {
     tags.push('Unboxing');
   }
-  if (hasAny(['tip', 'tips', 'idea', 'ideas', 'cómo', 'como', 'aprendé', 'aprende'])) {
+  if (hasAny(['tip', 'tips', 'idea', 'ideas', 'cómo', 'como'])) {
     tags.push('Tips');
   }
   if (hasAny(['antes y después', 'antes y despues', 'transformación', 'transformacion'])) {
@@ -147,19 +153,23 @@ function detectAutoTags(title: string, hashtags: string[]) {
   if (hasAny(['hogar', 'living', 'cocina', 'mesa', 'decoración', 'decoracion', 'deco', 'estilo'])) {
     tags.push('Deco');
   }
-  if (hasAny(['equipo', 'detrás de escena', 'detras de escena', 'backstage', 'confesión', 'confesion'])) {
-    tags.push('Behind the scenes');
+  if (hasAny(['equipo', 'detrás de escena', 'detras de escena', 'backstage'])) {
+    tags.push('Behind scenes');
   }
-  if (hasAny(['cliente', 'opinión', 'opinion', 'reseña', 'review', 'testimonio'])) {
-    tags.push('Social proof');
-  }
-
   if (tags.length === 0) tags.push('General');
   return tags.slice(0, 3);
 }
 
+function captionLabel(title: string, index: number) {
+  const clean = (title || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return `Reel ${index + 1}`;
+
+  const words = clean.split(' ').slice(0, 4).join(' ');
+  return words.length > 28 ? words.slice(0, 28) + '…' : words;
+}
+
 export default function Page() {
-  const [darkMode, setDarkMode] = useState(true);
+  const [activeTab, setActiveTab] = useState<TabKey>('tabla');
 
   const [handlesText, setHandlesText] = useState('tiendaballerina');
   const [loading, setLoading] = useState(false);
@@ -175,7 +185,7 @@ export default function Page() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   useEffect(() => {
-    document.title = 'Dashboard de Reels - TIBAL SAS';
+    document.title = 'Dashboard de Reels - by TIENDA BALLERINA';
   }, []);
 
   async function fetchReelsFromApify() {
@@ -221,8 +231,7 @@ export default function Page() {
     return apiRows.map((item: any, index: number) => {
       const account = pickString(item, ['ownerUsername', 'username']) || '-';
       const title = pickString(item, ['caption', 'title']) || 'Sin caption';
-      const postedAt =
-        pickString(item, ['timestamp', 'takenAtTimestamp', 'createdAt']) || '';
+      const postedAt = pickString(item, ['timestamp', 'takenAtTimestamp', 'createdAt']) || '';
 
       const views = pickNumber(item, [
         'playCount',
@@ -241,8 +250,7 @@ export default function Page() {
 
       const daysAgo = getDaysSince(postedAt);
       const viewsPerDay = views / daysAgo;
-      const engagementRate =
-        views > 0 ? ((likes + comments + saves) / views) * 100 : 0;
+      const engagementRate = views > 0 ? ((likes + comments + saves) / views) * 100 : 0;
 
       return {
         id: item.id || index,
@@ -313,23 +321,17 @@ export default function Page() {
         row.hashtags.join(' ').toLowerCase().includes(searchText) ||
         row.autoTags.join(' ').toLowerCase().includes(searchText);
 
-      const matchesAccount =
-        accountFilter === 'all' ? true : row.account === accountFilter;
+      const matchesAccount = accountFilter === 'all' ? true : row.account === accountFilter;
 
       const rowDate = row.postedAt ? new Date(row.postedAt) : null;
-
-      const matchesFrom =
-        !fromDate || !rowDate || rowDate >= new Date(`${fromDate}T00:00:00`);
-
-      const matchesTo =
-        !toDate || !rowDate || rowDate <= new Date(`${toDate}T23:59:59`);
+      const matchesFrom = !fromDate || !rowDate || rowDate >= new Date(`${fromDate}T00:00:00`);
+      const matchesTo = !toDate || !rowDate || rowDate <= new Date(`${toDate}T23:59:59`);
 
       return matchesSearch && matchesAccount && matchesFrom && matchesTo;
     });
 
     rows.sort((a, b) => {
       const direction = sortDirection === 'asc' ? 1 : -1;
-
       const aValue = a[sortKey];
       const bValue = b[sortKey];
 
@@ -362,6 +364,7 @@ export default function Page() {
         filteredRows.length > 0
           ? filteredRows.reduce((acc, r) => acc + r.viewsPerDay, 0) / filteredRows.length
           : 0,
+      hotCount: filteredRows.filter((r) => r.hotLevel === 'hot').length,
     };
   }, [filteredRows]);
 
@@ -372,40 +375,88 @@ export default function Page() {
       .slice(0, 6);
   }, [filteredRows]);
 
-  const accountComparison = useMemo(() => {
-    const grouped = new Map<string, ReelRow[]>();
+  const accounts = Array.from(new Set(rowsWithScore.map((r) => r.account))).filter(Boolean);
 
-    for (const row of filteredRows) {
-      if (!grouped.has(row.account)) grouped.set(row.account, []);
-      grouped.get(row.account)!.push(row);
-    }
-
-    return Array.from(grouped.entries())
-      .map(([account, rows]) => {
-        const totalViews = rows.reduce((acc, r) => acc + r.views, 0);
-        const avgViews = rows.length ? totalViews / rows.length : 0;
-        const avgER = rows.length
-          ? rows.reduce((acc, r) => acc + r.engagementRate, 0) / rows.length
-          : 0;
-        const avgScore = rows.length
-          ? rows.reduce((acc, r) => acc + r.score, 0) / rows.length
-          : 0;
-        const hottest = [...rows].sort((a, b) => b.score - a.score)[0];
-
-        return {
-          account,
-          reels: rows.length,
-          totalViews,
-          avgViews,
-          avgER,
-          avgScore,
-          hottestTitle: hottest?.title || '-',
-        };
-      })
-      .sort((a, b) => b.avgScore - a.avgScore);
+  const insightsTopViews = useMemo(() => {
+    return [...filteredRows]
+      .sort((a, b) => b.views - a.views)
+      .slice(0, 8)
+      .map((r, index) => ({
+        name: captionLabel(r.title, index),
+        fullTitle: r.title,
+        account: r.account,
+        value: r.views,
+      }));
   }, [filteredRows]);
 
-  const accounts = Array.from(new Set(rowsWithScore.map((r) => r.account))).filter(Boolean);
+  const insightsTopLikes = useMemo(() => {
+    return [...filteredRows]
+      .sort((a, b) => b.likes - a.likes)
+      .slice(0, 8)
+      .map((r, index) => ({
+        name: captionLabel(r.title, index),
+        fullTitle: r.title,
+        account: r.account,
+        value: r.likes,
+      }));
+  }, [filteredRows]);
+
+  const insightsTopComments = useMemo(() => {
+    return [...filteredRows]
+      .sort((a, b) => b.comments - a.comments)
+      .slice(0, 8)
+      .map((r, index) => ({
+        name: captionLabel(r.title, index),
+        fullTitle: r.title,
+        account: r.account,
+        value: r.comments,
+      }));
+  }, [filteredRows]);
+
+  const reelsPerDay = useMemo(() => {
+    const sourceRows =
+      !fromDate && !toDate
+        ? filteredRows.filter((row) => {
+            if (!row.postedAt) return false;
+            const d = new Date(row.postedAt);
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 30);
+            return d >= cutoff;
+          })
+        : filteredRows;
+
+    const counts = new Map<string, number>();
+
+    for (const row of sourceRows) {
+      if (!row.postedAt) continue;
+      const d = new Date(row.postedAt);
+      const key = `${String(d.getDate()).padStart(2, '0')}/${String(
+        d.getMonth() + 1
+      ).padStart(2, '0')}/${d.getFullYear()}`;
+
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+
+    return Array.from(counts.entries())
+      .map(([date, reels]) => ({ date, reels }))
+      .sort((a, b) => {
+        const [da, ma, ya] = a.date.split('/').map(Number);
+        const [db, mb, yb] = b.date.split('/').map(Number);
+        return new Date(ya, ma - 1, da).getTime() - new Date(yb, mb - 1, db).getTime();
+      });
+  }, [filteredRows, fromDate, toDate]);
+
+  const tagDistribution = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of filteredRows) {
+      for (const tag of row.autoTags) {
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries()).map(([name, value]) => ({ name, value }));
+  }, [filteredRows]);
+
+  const COLORS = ['#8b5cf6', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#64748b'];
 
   function sortLabel(label: string, key: SortKey) {
     if (sortKey !== key) return label;
@@ -472,47 +523,31 @@ export default function Page() {
     URL.revokeObjectURL(blobUrl);
   }
 
-  const theme = darkMode
-    ? {
-        pageBg: '#111315',
-        cardBg: '#1b1e22',
-        cardBorder: '#2a2f36',
-        text: '#f4f4f5',
-        textSoft: '#a1a1aa',
-        inputBg: '#15181c',
-        inputBorder: '#343a40',
-        thBg: '#1b1e22',
-        rowBorder: '#2b3138',
-        buttonBg: '#f4f4f5',
-        buttonText: '#111315',
-        secondaryButtonBg: '#23272d',
-        secondaryButtonText: '#f4f4f5',
-        link: '#8ab4ff',
-        hot: '#ef4444',
-        warm: '#f59e0b',
-        normal: '#64748b',
-        badgeBg: '#262b31',
-      }
-    : {
-        pageBg: '#f5f5f5',
-        cardBg: '#ffffff',
-        cardBorder: '#e8e8e8',
-        text: '#111111',
-        textSoft: '#666666',
-        inputBg: '#ffffff',
-        inputBorder: '#cccccc',
-        thBg: '#ffffff',
-        rowBorder: '#eeeeee',
-        buttonBg: '#111111',
-        buttonText: '#ffffff',
-        secondaryButtonBg: '#f3f4f6',
-        secondaryButtonText: '#111111',
-        link: '#0a66c2',
-        hot: '#dc2626',
-        warm: '#d97706',
-        normal: '#64748b',
-        badgeBg: '#f3f4f6',
-      };
+  const theme = {
+    pageBg: '#111315',
+    cardBg: '#1b1e22',
+    cardBorder: '#2a2f36',
+    text: '#f4f4f5',
+    textSoft: '#a1a1aa',
+    inputBg: '#15181c',
+    inputBorder: '#343a40',
+    thBg: '#1b1e22',
+    rowBorder: '#2b3138',
+    buttonBg: '#f4f4f5',
+    buttonText: '#111315',
+    secondaryButtonBg: '#23272d',
+    secondaryButtonText: '#f4f4f5',
+    link: '#8ab4ff',
+    hot: '#ef4444',
+    warm: '#f59e0b',
+    normal: '#64748b',
+    badgeBg: '#262b31',
+    tabActive: '#f4f4f5',
+    tabActiveText: '#111315',
+    tabIdle: '#23272d',
+    tabIdleText: '#f4f4f5',
+    chartGrid: '#2f3640',
+  };
 
   return (
     <main
@@ -534,35 +569,22 @@ export default function Page() {
             border: `1px solid ${theme.cardBorder}`,
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: '16px',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
             <div>
-              <h1 style={{ fontSize: '32px', marginBottom: '8px' }}>
-                Dashboard de Reels - TIBAL SAS
-              </h1>
+              <h1 style={{ fontSize: '32px', marginBottom: '8px' }}>Dashboard de Reels - by TIENDA BALLERINA</h1>
               <p style={{ color: theme.textSoft }}>
-                Monitoreo de reels de cuentas competidoras con score inteligente, alertas hot y comparativa por cuenta.
+                Monitoreo de reels con tabla operativa e insights visuales en pestañas separadas.
               </p>
             </div>
 
-            <button
-              onClick={() => setDarkMode((prev) => !prev)}
-              style={{
-                ...secondaryButtonStyle,
-                background: theme.secondaryButtonBg,
-                color: theme.secondaryButtonText,
-                border: `1px solid ${theme.cardBorder}`,
-              }}
-            >
-              {darkMode ? '☀️ Light mode' : '🌙 Dark mode'}
-            </button>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <TabButton active={activeTab === 'tabla'} onClick={() => setActiveTab('tabla')} theme={theme}>
+                Tabla
+              </TabButton>
+              <TabButton active={activeTab === 'insights'} onClick={() => setActiveTab('insights')} theme={theme}>
+                Insights
+              </TabButton>
+            </div>
           </div>
         </div>
 
@@ -602,7 +624,7 @@ export default function Page() {
                 color: theme.buttonText,
               }}
             >
-              {loading ? 'Cargando...' : 'Actualizar con Apify'}
+              {loading ? 'Cargando...' : 'Actualizar'}
             </button>
 
             <button
@@ -621,7 +643,7 @@ export default function Page() {
           </div>
 
           <p style={{ marginTop: '10px', color: theme.textSoft, fontSize: '13px' }}>
-            Podés separar cuentas con coma o con Enter.
+            Podés separar cuentas con coma.
           </p>
 
           {error && <p style={{ color: '#ef4444', marginTop: '10px' }}>{error}</p>}
@@ -640,344 +662,447 @@ export default function Page() {
           <StatCard title="Comentarios" value={formatNumber(summary.totalComments)} theme={theme} />
           <StatCard title="Guardados" value={formatNumber(summary.totalSaves)} theme={theme} />
           <StatCard title="ER promedio" value={`${summary.avgEngagement.toFixed(2)}%`} theme={theme} />
-          <StatCard
-            title="Views/día promedio"
-            value={formatNumber(Math.round(summary.avgViewsPerDay))}
-            theme={theme}
-          />
+          <StatCard title="Reels hot" value={formatNumber(summary.hotCount)} theme={theme} />
         </div>
 
-        <div
-          style={{
-            background: theme.cardBg,
-            borderRadius: '20px',
-            padding: '20px',
-            marginBottom: '20px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-            border: `1px solid ${theme.cardBorder}`,
-          }}
-        >
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '2fr 1fr 1fr 1fr',
-              gap: '12px',
-            }}
-          >
-            <input
-              type="text"
-              placeholder="Buscar por cuenta, caption, hashtag o tag..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+        {activeTab === 'tabla' ? (
+          <>
+            <div
               style={{
-                ...inputStyle,
-                background: theme.inputBg,
-                border: `1px solid ${theme.inputBorder}`,
-                color: theme.text,
-              }}
-            />
-
-            <select
-              value={accountFilter}
-              onChange={(e) => setAccountFilter(e.target.value)}
-              style={{
-                ...inputStyle,
-                background: theme.inputBg,
-                border: `1px solid ${theme.inputBorder}`,
-                color: theme.text,
+                background: theme.cardBg,
+                borderRadius: '20px',
+                padding: '20px',
+                marginBottom: '20px',
+                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+                border: `1px solid ${theme.cardBorder}`,
               }}
             >
-              <option value="all">Todas las cuentas</option>
-              {accounts.map((acc) => (
-                <option key={acc} value={acc}>
-                  {acc}
-                </option>
-              ))}
-            </select>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '2fr 1fr 1fr 1fr',
+                  gap: '12px',
+                }}
+              >
+                <input
+                  type="text"
+                  placeholder="Buscar por cuenta, caption, hashtag o tag..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    background: theme.inputBg,
+                    border: `1px solid ${theme.inputBorder}`,
+                    color: theme.text,
+                  }}
+                />
 
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
+                <select
+                  value={accountFilter}
+                  onChange={(e) => setAccountFilter(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    background: theme.inputBg,
+                    border: `1px solid ${theme.inputBorder}`,
+                    color: theme.text,
+                  }}
+                >
+                  <option value="all">Todas las cuentas</option>
+                  {accounts.map((acc) => (
+                    <option key={acc} value={acc}>
+                      {acc}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    background: theme.inputBg,
+                    border: `1px solid ${theme.inputBorder}`,
+                    color: theme.text,
+                  }}
+                />
+
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    background: theme.inputBg,
+                    border: `1px solid ${theme.inputBorder}`,
+                    color: theme.text,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div
               style={{
-                ...inputStyle,
-                background: theme.inputBg,
-                border: `1px solid ${theme.inputBorder}`,
-                color: theme.text,
+                background: theme.cardBg,
+                borderRadius: '20px',
+                padding: '20px',
+                marginBottom: '20px',
+                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+                border: `1px solid ${theme.cardBorder}`,
               }}
-            />
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: '22px' }}>Alertas de reels hot</h2>
+                <p style={{ color: theme.textSoft, fontSize: '14px' }}>
+                  Detectados por velocidad, frescura y engagement
+                </p>
+              </div>
 
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
+              {hotReels.length === 0 ? (
+                <p style={{ color: theme.textSoft }}>Todavía no hay reels hot con los filtros actuales.</p>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: '16px',
+                  }}
+                >
+                  {hotReels.map((row) => (
+                    <div
+                      key={row.id}
+                      style={{
+                        border: `1px solid ${theme.cardBorder}`,
+                        borderRadius: '16px',
+                        padding: '16px',
+                        background: theme.cardBg,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginBottom: '8px' }}>
+                        <strong>{row.account}</strong>
+                        <HotBadge level={row.hotLevel} theme={theme} />
+                      </div>
+
+                      <div style={{ color: theme.textSoft, fontSize: '13px', marginBottom: '10px' }}>
+                        {formatDate(row.postedAt)}
+                      </div>
+
+                      <div style={{ lineHeight: 1.45, marginBottom: '12px' }}>
+                        {row.title.slice(0, 120)}
+                        {row.title.length > 120 ? '...' : ''}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', color: theme.textSoft, fontSize: '13px', marginBottom: '12px' }}>
+                        <span>Views/día: {formatNumber(Math.round(row.viewsPerDay))}</span>
+                        <span>ER: {row.engagementRate.toFixed(2)}%</span>
+                        <span>Score: {Math.round(row.score)}</span>
+                      </div>
+
+                      <a
+                        href={row.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{
+                          display: 'inline-block',
+                          padding: '8px 12px',
+                          background: theme.buttonBg,
+                          color: theme.buttonText,
+                          borderRadius: '8px',
+                          textDecoration: 'none',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Ver reel
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div
               style={{
-                ...inputStyle,
-                background: theme.inputBg,
-                border: `1px solid ${theme.inputBorder}`,
-                color: theme.text,
+                background: theme.cardBg,
+                borderRadius: '20px',
+                padding: '20px',
+                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+                border: `1px solid ${theme.cardBorder}`,
               }}
-            />
-          </div>
-        </div>
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: '22px' }}>Ranking de reels</h2>
+                <p style={{ color: theme.textSoft, fontSize: '14px' }}>{filteredRows.length} reels</p>
+              </div>
 
-        <div
-          style={{
-            background: theme.cardBg,
-            borderRadius: '20px',
-            padding: '20px',
-            marginBottom: '20px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-            border: `1px solid ${theme.cardBorder}`,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '16px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <h2 style={{ fontSize: '22px' }}>Alertas de reels hot</h2>
-            <p style={{ color: theme.textSoft, fontSize: '14px' }}>
-              Detectados por velocidad, frescura y engagement
-            </p>
-          </div>
+              <div
+                style={{
+                  overflow: 'auto',
+                  maxHeight: '72vh',
+                  border: `1px solid ${theme.cardBorder}`,
+                  borderRadius: '12px',
+                }}
+              >
+                <table style={{ width: '100%', borderCollapse: 'collapse', background: theme.cardBg }}>
+                  <thead>
+                    <tr>
+                      <SortableTh label="Hot" theme={theme} />
+                      <SortableTh label={sortLabel('Cuenta', 'account')} onClick={() => handleSort('account')} theme={theme} />
+                      <SortableTh label={sortLabel('Caption', 'title')} onClick={() => handleSort('title')} theme={theme} />
+                      <SortableTh label={sortLabel('Fecha publicación', 'postedAt')} onClick={() => handleSort('postedAt')} theme={theme} />
+                      <SortableTh label={sortLabel('Vistas', 'views')} onClick={() => handleSort('views')} theme={theme} />
+                      <SortableTh label={sortLabel('Likes', 'likes')} onClick={() => handleSort('likes')} theme={theme} />
+                      <SortableTh label={sortLabel('Comentarios', 'comments')} onClick={() => handleSort('comments')} theme={theme} />
+                      <SortableTh label={sortLabel('Guardados', 'saves')} onClick={() => handleSort('saves')} theme={theme} />
+                      <SortableTh label={sortLabel('Duración', 'duration')} onClick={() => handleSort('duration')} theme={theme} />
+                      <SortableTh label="Tags automáticos" theme={theme} />
+                      <SortableTh label={sortLabel('Views/día', 'viewsPerDay')} onClick={() => handleSort('viewsPerDay')} theme={theme} />
+                      <SortableTh label={sortLabel('ER', 'engagementRate')} onClick={() => handleSort('engagementRate')} theme={theme} />
+                      <SortableTh label={sortLabel('Score', 'score')} onClick={() => handleSort('score')} theme={theme} />
+                      <SortableTh label="Reel" theme={theme} />
+                    </tr>
+                  </thead>
 
-          {hotReels.length === 0 ? (
-            <p style={{ color: theme.textSoft }}>Todavía no hay reels hot con los filtros actuales.</p>
-          ) : (
+                  <tbody>
+                    {filteredRows.map((row) => (
+                      <ExpandableRow key={row.id} row={row} theme={theme} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: '16px',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '20px',
+                marginBottom: '20px',
               }}
             >
-              {hotReels.map((row) => (
-                <div
-                  key={row.id}
-                  style={{
-                    border: `1px solid ${theme.cardBorder}`,
-                    borderRadius: '16px',
-                    padding: '16px',
-                    background: theme.cardBg,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', marginBottom: '8px' }}>
-                    <strong>{row.account}</strong>
-                    <HotBadge level={row.hotLevel} theme={theme} />
-                  </div>
+              <ChartCard title="Top reels por vistas" theme={theme}>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart data={insightsTopViews}>
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: theme.textSoft, fontSize: 11 }}
+                      interval={0}
+                      angle={-12}
+                      textAnchor="end"
+                      height={60}
+                    />
+                    <YAxis tick={{ fill: theme.textSoft, fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: any) => [formatNumber(Number(value)), 'Vistas']}
+                      labelFormatter={(_, payload: any) => {
+                        const row = payload?.[0]?.payload;
+                        return row ? `${row.account} — ${row.fullTitle}` : '';
+                      }}
+                      contentStyle={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        color: theme.text,
+                      }}
+                    />
+                    <Bar dataKey="value" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartCard>
 
-                  <div style={{ color: theme.textSoft, fontSize: '13px', marginBottom: '10px' }}>
-                    {formatDate(row.postedAt)}
-                  </div>
-
-                  <div style={{ lineHeight: 1.45, marginBottom: '12px' }}>
-                    {row.title.slice(0, 120)}
-                    {row.title.length > 120 ? '...' : ''}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', color: theme.textSoft, fontSize: '13px', marginBottom: '12px' }}>
-                    <span>Views/día: {formatNumber(Math.round(row.viewsPerDay))}</span>
-                    <span>ER: {row.engagementRate.toFixed(2)}%</span>
-                    <span>Score: {Math.round(row.score)}</span>
-                  </div>
-
-                  <a
-                    href={row.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      display: 'inline-block',
-                      padding: '8px 12px',
-                      background: theme.buttonBg,
-                      color: theme.buttonText,
-                      borderRadius: '8px',
-                      textDecoration: 'none',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    Ver reel
-                  </a>
-                </div>
-              ))}
+              <ChartCard title="Top reels por likes" theme={theme}>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart data={insightsTopLikes}>
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: theme.textSoft, fontSize: 11 }}
+                      interval={0}
+                      angle={-12}
+                      textAnchor="end"
+                      height={60}
+                    />
+                    <YAxis tick={{ fill: theme.textSoft, fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: any) => [formatNumber(Number(value)), 'Likes']}
+                      labelFormatter={(_, payload: any) => {
+                        const row = payload?.[0]?.payload;
+                        return row ? `${row.account} — ${row.fullTitle}` : '';
+                      }}
+                      contentStyle={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        color: theme.text,
+                      }}
+                    />
+                    <Bar dataKey="value" fill="#22c55e" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartCard>
             </div>
-          )}
-        </div>
 
-        <div
-          style={{
-            background: theme.cardBg,
-            borderRadius: '20px',
-            padding: '20px',
-            marginBottom: '20px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-            border: `1px solid ${theme.cardBorder}`,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '16px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <h2 style={{ fontSize: '22px' }}>Comparativa por cuenta</h2>
-            <p style={{ color: theme.textSoft, fontSize: '14px' }}>
-              Ranking por score promedio
-            </p>
-          </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '20px',
+                marginBottom: '20px',
+              }}
+            >
+              <ChartCard title="Top reels por comentarios" theme={theme}>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart data={insightsTopComments}>
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: theme.textSoft, fontSize: 11 }}
+                      interval={0}
+                      angle={-12}
+                      textAnchor="end"
+                      height={60}
+                    />
+                    <YAxis tick={{ fill: theme.textSoft, fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: any) => [formatNumber(Number(value)), 'Comentarios']}
+                      labelFormatter={(_, payload: any) => {
+                        const row = payload?.[0]?.payload;
+                        return row ? `${row.account} — ${row.fullTitle}` : '';
+                      }}
+                      contentStyle={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        color: theme.text,
+                      }}
+                    />
+                    <Bar dataKey="value" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartCard>
 
-          <div style={{ overflow: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <SimpleTh label="Cuenta" theme={theme} />
-                  <SimpleTh label="Reels" theme={theme} />
-                  <SimpleTh label="Views totales" theme={theme} />
-                  <SimpleTh label="Views promedio" theme={theme} />
-                  <SimpleTh label="ER promedio" theme={theme} />
-                  <SimpleTh label="Score promedio" theme={theme} />
-                  <SimpleTh label="Mejor reel" theme={theme} />
-                </tr>
-              </thead>
-              <tbody>
-                {accountComparison.map((row) => (
-                  <tr key={row.account}>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}`, fontWeight: 600 }}>
-                      {row.account}
-                    </td>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}` }}>{row.reels}</td>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}` }}>{formatNumber(row.totalViews)}</td>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}` }}>{formatNumber(Math.round(row.avgViews))}</td>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}` }}>{row.avgER.toFixed(2)}%</td>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}` }}>{Math.round(row.avgScore)}</td>
-                    <td style={{ ...tdStyle, borderBottom: `1px solid ${theme.rowBorder}`, maxWidth: '380px' }}>
-                      {row.hottestTitle.slice(0, 90)}
-                      {row.hottestTitle.length > 90 ? '...' : ''}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              <ChartCard
+                title={
+                  !fromDate && !toDate
+                    ? 'Cantidad de reels por día (últimos 30 días)'
+                    : 'Cantidad de reels por día'
+                }
+                theme={theme}
+              >
+                <ResponsiveContainer width="100%" height={320}>
+                  <LineChart data={reelsPerDay}>
+                    <CartesianGrid stroke={theme.chartGrid} strokeDasharray="3 3" />
+                    <XAxis dataKey="date" tick={{ fill: theme.textSoft, fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fill: theme.textSoft, fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: any) => [formatNumber(Number(value)), 'Reels']}
+                      contentStyle={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        color: theme.text,
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="reels"
+                      stroke="#06b6d4"
+                      strokeWidth={3}
+                      dot={{ r: 4 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </ChartCard>
+            </div>
 
-        <div
-          style={{
-            background: theme.cardBg,
-            borderRadius: '20px',
-            padding: '20px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-            border: `1px solid ${theme.cardBorder}`,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '16px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <h2 style={{ fontSize: '22px' }}>Ranking de reels</h2>
-            <p style={{ color: theme.textSoft, fontSize: '14px' }}>
-              {filteredRows.length} reels
-            </p>
-          </div>
-
-          <div
-            style={{
-              overflow: 'auto',
-              maxHeight: '72vh',
-              border: `1px solid ${theme.cardBorder}`,
-              borderRadius: '12px',
-            }}
-          >
-            <table style={{ width: '100%', borderCollapse: 'collapse', background: theme.cardBg }}>
-              <thead>
-                <tr>
-                  <SortableTh label="Hot" theme={theme} />
-                  <SortableTh
-                    label={sortLabel('Cuenta', 'account')}
-                    onClick={() => handleSort('account')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Caption', 'title')}
-                    onClick={() => handleSort('title')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Fecha publicación', 'postedAt')}
-                    onClick={() => handleSort('postedAt')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Vistas', 'views')}
-                    onClick={() => handleSort('views')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Likes', 'likes')}
-                    onClick={() => handleSort('likes')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Comentarios', 'comments')}
-                    onClick={() => handleSort('comments')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Guardados', 'saves')}
-                    onClick={() => handleSort('saves')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Duración', 'duration')}
-                    onClick={() => handleSort('duration')}
-                    theme={theme}
-                  />
-                  <SortableTh label="Tags automáticos" theme={theme} />
-                  <SortableTh
-                    label={sortLabel('Views/día', 'viewsPerDay')}
-                    onClick={() => handleSort('viewsPerDay')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('ER', 'engagementRate')}
-                    onClick={() => handleSort('engagementRate')}
-                    theme={theme}
-                  />
-                  <SortableTh
-                    label={sortLabel('Score', 'score')}
-                    onClick={() => handleSort('score')}
-                    theme={theme}
-                  />
-                  <SortableTh label="Reel" theme={theme} />
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredRows.map((row) => (
-                  <ExpandableRow key={row.id} row={row} theme={theme} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr',
+                gap: '20px',
+              }}
+            >
+              <ChartCard title="Distribución de tags automáticos" theme={theme}>
+                <ResponsiveContainer width="100%" height={340}>
+                  <PieChart>
+                    <Pie
+                      data={tagDistribution}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={110}
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      {tagDistribution.map((_, index) => (
+                        <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        background: theme.cardBg,
+                        border: `1px solid ${theme.cardBorder}`,
+                        color: theme.text,
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </ChartCard>
+            </div>
+          </>
+        )}
       </div>
     </main>
+  );
+}
+
+function TabButton({
+  active,
+  children,
+  onClick,
+  theme,
+}: {
+  active: boolean;
+  children: React.ReactNode;
+  onClick: () => void;
+  theme: any;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        padding: '10px 16px',
+        borderRadius: '10px',
+        border: 'none',
+        cursor: 'pointer',
+        fontWeight: 700,
+        background: active ? theme.tabActive : theme.tabIdle,
+        color: active ? theme.tabActiveText : theme.tabIdleText,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ChartCard({
+  title,
+  children,
+  theme,
+}: {
+  title: string;
+  children: React.ReactNode;
+  theme: any;
+}) {
+  return (
+    <div
+      style={{
+        background: theme.cardBg,
+        borderRadius: '20px',
+        padding: '20px',
+        boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+        border: `1px solid ${theme.cardBorder}`,
+      }}
+    >
+      <h3 style={{ marginBottom: '14px' }}>{title}</h3>
+      {children}
+    </div>
   );
 }
 
@@ -1039,28 +1164,6 @@ function SortableTh({
   );
 }
 
-function SimpleTh({
-  label,
-  theme,
-}: {
-  label: string;
-  theme: any;
-}) {
-  return (
-    <th
-      style={{
-        textAlign: 'left',
-        padding: '12px',
-        borderBottom: `1px solid ${theme.cardBorder}`,
-        color: theme.textSoft,
-        fontSize: '14px',
-      }}
-    >
-      {label}
-    </th>
-  );
-}
-
 function HotBadge({
   level,
   theme,
@@ -1082,7 +1185,6 @@ function HotBadge({
         borderRadius: '999px',
         fontSize: '11px',
         fontWeight: 700,
-        letterSpacing: '0.3px',
         background: theme.badgeBg,
         color: map[level].color,
       }}
