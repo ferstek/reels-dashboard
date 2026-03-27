@@ -1021,19 +1021,21 @@ export default function Page() {
               <ChartCard title="Distribución de tags automáticos" theme={theme}>
                 <ResponsiveContainer width="100%" height={340}>
                   <PieChart>
-                    <Pie
-                      data={tagDistribution}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={110}
-                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    >
-                      {tagDistribution.map((_, index) => (
-                        <Cell key={index} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
+<Pie
+  data={tagDistribution}
+  dataKey="value"
+  nameKey="name"
+  cx="50%"
+  cy="50%"
+  outerRadius={110}
+  label={({ name, percent }) =>
+    `${name} ${((((percent ?? 0) as number) * 100)).toFixed(0)}%`
+  }
+>
+  {tagDistribution.map((_, index) => (
+    <Cell key={index} fill={COLORS[index % COLORS.length]} />
+  ))}
+</Pie>
                     <Tooltip
                       contentStyle={{
                         background: theme.cardBg,
